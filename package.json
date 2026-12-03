@@ -7,6 +7,7 @@
     "docs:dev": "vitepress dev content",
     "docs:build": "vitepress build content",
     "docs:preview": "vitepress preview content",
+    "docs:dev:drafts": "vitepress dev preview-content",
     "sync": "node --env-file-if-exists=.env scripts/sync.ts",
     "sync:drafts": "node --env-file-if-exists=.env scripts/sync.ts --drafts",
     "migrate:code-tabs": "node --env-file-if-exists=.env scripts/migrate-code-tabs.ts",

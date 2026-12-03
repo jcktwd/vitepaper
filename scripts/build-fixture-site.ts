@@ -6,37 +6,31 @@
  * to `content/` so every relative import in the config still resolves. The fixture documents run
  * through the real sync code (frontmatter, cross-links, prev/next, escaping) before the build, so
  * this covers Outline export -> sync -> VitePress build -> rendered HTML without an Outline server.
+ * It is the production build, so it must contain no draft (tests/site/built-site.test.ts checks).
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fixtureDocs } from '../tests/fixtures/outline-docs.ts'
-import { parseDocumentFrontmatter, serializePost } from './sync/frontmatter.ts'
-import { assignPrevNext, resolveCrossDocumentLinksAndBacklinks } from './sync/links.ts'
+import { serializePost } from './sync/frontmatter.ts'
+import { copySiteSource, preparePosts } from './sync/prepare.ts'
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CONTENT_DIR = path.join(ROOT_DIR, 'content')
 export const FIXTURE_DIR = path.join(ROOT_DIR, 'fixture-content')
-
-const EXCLUDED = ['posts', 'public/attachments', '.vitepress/cache', '.vitepress/dist', '.vitepress/dist-next', '.vitepress/dist-old']
-  .map((p) => path.join(CONTENT_DIR, p))
 
 async function main() {
   // Build from the default config only, so local branding can't change the result
   process.env.VITEPAPER_IGNORE_LOCAL = '1'
 
   await fs.rm(FIXTURE_DIR, { recursive: true, force: true })
-  await fs.cp(CONTENT_DIR, FIXTURE_DIR, {
-    recursive: true,
-    filter: (src) => !EXCLUDED.some((excluded) => src === excluded || src.startsWith(excluded + path.sep)),
-  })
+  await copySiteSource(CONTENT_DIR, FIXTURE_DIR, { attachments: false })
 
-  const posts = fixtureDocs.map(({ doc, inheritedTags, isDraft }) =>
-    parseDocumentFrontmatter(doc.text, doc, inheritedTags, { isDraft, defaultAuthor: 'Fixture Author' })
+  // Built like the public site: preparePosts drops the drafts, as scripts/sync.ts does
+  const posts = preparePosts(
+    fixtureDocs.map(({ doc, inheritedTags, isDraft }) => ({ text: doc.text, doc, inheritedTags, isDraft })),
+    { defaultAuthor: 'Fixture Author' }
   )
-  posts.sort((a, b) => new Date(b.frontmatter.date).getTime() - new Date(a.frontmatter.date).getTime())
-  resolveCrossDocumentLinksAndBacklinks(posts)
-  assignPrevNext(posts)
 
   const postsDir = path.join(FIXTURE_DIR, 'posts')
   await fs.mkdir(postsDir, { recursive: true })

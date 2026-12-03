@@ -54,25 +54,42 @@ describe('post cards', () => {
   })
 
   it('every card links to a page that exists', () => {
-    for (const file of ['index.html', 'posts.html', 'tags.html', 'drafts.html']) {
+    for (const file of ['index.html', 'posts.html', 'tags.html']) {
       for (const slug of cardSlugs(page(file))) {
         expect(existsSync(path.join(DIST, 'posts', `${slug}.html`)), `${file} -> ${slug}`).toBe(true)
       }
     }
   })
+})
 
-  it('the drafts preview lists the draft', () => {
-    expect(cardSlugs(page('drafts.html'))).toEqual(['secret-draft'])
+describe('drafts (this is the production build)', () => {
+  const DRAFT_SLUGS = ['secret-draft', 'metadata-draft']
+  const allFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? allFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]
+    )
+
+  it('no draft slug appears anywhere: pages, page data, feeds, sitemap, search index, OG images', () => {
+    for (const file of allFiles(DIST)) {
+      const rel = path.relative(DIST, file)
+      for (const slug of DRAFT_SLUGS) {
+        expect(rel, `${slug} in a file name`).not.toContain(slug)
+        if (!/\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i.test(file)) {
+          expect(readFileSync(file, 'utf8').includes(slug), `${slug} in ${rel}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('there is no /drafts page, and nothing links to it or to /preview', () => {
+    expect(existsSync(path.join(DIST, 'drafts.html'))).toBe(false)
+    for (const file of allFiles(DIST).filter((f) => f.endsWith('.html'))) {
+      expect(readFileSync(file, 'utf8'), path.relative(DIST, file)).not.toMatch(/href="\/(drafts|preview)/)
+    }
   })
 })
 
 describe('unlisted pages', () => {
-  it('drafts are built but noindex, and kept out of the sitemap and RSS', () => {
-    expect(page('posts/secret-draft.html').querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow')
-    expect(read('sitemap.xml')).not.toContain('secret-draft')
-    expect(read('rss.xml')).not.toContain('secret-draft')
-  })
-
   it('the RSS feed has exactly the published posts, newest first', () => {
     const links = [...read('rss.xml').matchAll(/<item>[\s\S]*?<link>[^<]*\/posts\/([^<]+)<\/link>/g)].map((m) => m[1])
     expect(links).toEqual(PUBLISHED)
@@ -217,7 +234,7 @@ describe('table of contents', () => {
   })
 
   it('listing pages have no (empty) TOC column pushing the list off-centre', () => {
-    for (const file of ['index.html', 'posts.html', 'tags.html', 'drafts.html']) {
+    for (const file of ['index.html', 'posts.html', 'tags.html']) {
       expect(page(file).querySelector('.VPDoc .aside'), file).toBeNull()
     }
   })

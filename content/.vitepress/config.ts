@@ -45,6 +45,8 @@ export default defineConfigWithTheme<VitePaperThemeConfig>({
   description: siteConfig.site.description,
   cleanUrls: true,
   ignoreDeadLinks: true,
+  // The public build has no drafts (scripts/sync.ts), so it gets no `/drafts` page either
+  srcExclude: getDraftSlugs(POSTS_DIR).size ? [] : ['drafts.md'],
 
   sitemap: {
     hostname: siteConfig.site.url,
@@ -151,6 +153,8 @@ export default defineConfigWithTheme<VitePaperThemeConfig>({
     nav: [
       { text: 'Posts', link: '/posts', activeMatch: buildPostsActiveMatch(outlineNavItems) },
       { text: 'Tags', link: '/tags', activeMatch: '^/tags' },
+      // Only the preview build has drafts, so the public site never links here
+      ...(getDraftSlugs(POSTS_DIR).size ? [{ text: 'Drafts', link: '/drafts', activeMatch: '^/drafts' }] : []),
       ...outlineNavItems,
     ],
 

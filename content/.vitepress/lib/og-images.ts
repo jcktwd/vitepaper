@@ -24,7 +24,7 @@ export async function generateOgImages(
     { text: siteTitle, link: '/' },
     { text: 'Posts', link: '/posts' },
     { text: 'Tags', link: '/tags' },
-    ...(existsSync(path.join(site.srcDir, 'drafts.md')) ? [{ text: 'Drafts', link: '/drafts' }] : []),
+    ...(site.pages.includes('drafts.md') ? [{ text: 'Drafts', link: '/drafts' }] : []),
     ...posts.map((p) => ({
       text: p.frontmatter.title || 'Untitled',
       link: p.url.replace(/\.html$/, ''),
