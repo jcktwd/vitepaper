@@ -173,12 +173,12 @@ Draft previews are off unless you set `PREVIEW_SECRET` (a long random value, for
 
 To see it, open `https://<your-blog-domain>/preview` and present the secret, in either of two ways:
 
-* **Behind a sign-in proxy** (Pomerium, Authelia, Authentik, oauth2-proxy, Cloudflare Access and so on): route only the `/preview` path through the proxy, and have it add an `X-Preview-Secret: <secret>` header once you have signed in. The proxy must replace any `X-Preview-Secret` header the visitor sent, not pass it through.
+* **Behind a sign-in proxy** (Pomerium, Authelia, Authentik, oauth2-proxy, Cloudflare Access and so on): route only the `/preview` path through the proxy, and have it add an `X-Preview-Secret: <secret>` header once you have signed in. Also send the proxy's own sign-in paths there, if it has any. The proxy must replace any `X-Preview-Secret` header the visitor sent, not pass it through.
 * **Without a proxy:** the browser asks for a user name and password. Type anything as the user name and the secret as the password. Only do this over HTTPS.
 
 The server then sets a signed cookie (valid for 7 days, `HttpOnly`, `Secure`) and sends you to `/drafts`. While it is set, every page you open comes from the preview build. `/preview/exit` signs you out, and changing `PREVIEW_SECRET` signs everyone out. Requests without a valid cookie always get the public build, so if a proxy rule is ever lost, `/preview` asks for the secret instead of opening.
 
-**Example with Traefik and Pomerium.** Add `PREVIEW_SECRET` to `.env`. In Traefik, send `/preview` on the blog's host to Pomerium; the longer rule wins over the blog's own router:
+**Example with Traefik and Pomerium.** Add `PREVIEW_SECRET` to `.env`. In Traefik, send `/preview` on the blog's host to Pomerium, and `/.pomerium`, where Pomerium finishes signing you in. The longer rule wins over the blog's own router:
 
 ```yaml
 http:
@@ -186,7 +186,7 @@ http:
     blog-preview:
       entryPoints:
         - websecure
-      rule: 'Host(`blog.example.com`) && PathPrefix(`/preview`)'
+      rule: 'Host(`blog.example.com`) && (PathPrefix(`/preview`) || PathPrefix(`/.pomerium`))'
       service: pomerium@docker
 ```
 

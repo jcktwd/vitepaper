@@ -81,8 +81,11 @@ describe('drafts (this is the production build)', () => {
     }
   })
 
-  it('there is no /drafts page', () => {
+  it('there is no /drafts page, and nothing links to it or to /preview', () => {
     expect(existsSync(path.join(DIST, 'drafts.html'))).toBe(false)
+    for (const file of allFiles(DIST).filter((f) => f.endsWith('.html'))) {
+      expect(readFileSync(file, 'utf8'), path.relative(DIST, file)).not.toMatch(/href="\/(drafts|preview)/)
+    }
   })
 })
 

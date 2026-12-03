@@ -121,6 +121,8 @@ function onBeforeTagLeave(el: Element) {
       <p class="text-sm text-muted-foreground italic mb-6">
         Unlisted preview of articles in your Outline <strong>Drafts</strong> folder ({{ draftPosts.length }}).
         Move a document into <strong>Published</strong> in Outline to publish it live.
+        <!-- target="_self": a full page load, so the server (not the SPA router) handles it -->
+        <a href="/preview/exit" target="_self" class="not-italic text-accent underline decoration-dashed underline-offset-4">Leave preview</a>
       </p>
       <div
         v-if="draftPosts.length === 0"
