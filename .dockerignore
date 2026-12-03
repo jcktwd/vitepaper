@@ -11,3 +11,5 @@ content/.vitepress/dist-next
 content/.vitepress/dist-old
 content/posts/*.md
 content/public/attachments/*
+fixture-content
+preview-content

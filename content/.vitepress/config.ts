@@ -45,7 +45,7 @@ export default defineConfigWithTheme<VitePaperThemeConfig>({
   description: siteConfig.site.description,
   cleanUrls: true,
   ignoreDeadLinks: true,
-  // Production syncs no drafts (scripts/sync.ts), so it gets no `/drafts` page either
+  // The public build has no drafts (scripts/sync.ts), so it gets no `/drafts` page either
   srcExclude: getDraftSlugs(POSTS_DIR).size ? [] : ['drafts.md'],
 
   sitemap: {
