@@ -84,4 +84,9 @@ export const fixtureDocs: FixtureDoc[] = [
       [`${F}yaml`, 'nav: About', 'excludeFromPosts: true', 'tags: [meta]', F, '', 'About this blog.'].join('\n')
     ),
   },
+  {
+    // In the Published folder, but marked as a draft in its metadata
+    inheritedTags: [],
+    doc: doc(6, 'Metadata Draft', '2026-05-01T09:00:00.000Z', [`${F}yaml`, 'draft: true', F, '', 'Also not public yet.'].join('\n')),
+  },
 ]

@@ -20,7 +20,14 @@ const ROOT_DIR = path.resolve(__dirname, '..')
 const POSTS_DIR = path.join(ROOT_DIR, 'content', 'posts')
 const ATTACHMENTS_DIR = path.join(ROOT_DIR, 'content', 'public', 'attachments')
 
-export async function syncOutline(options: { useDrafts?: boolean } = {}) {
+/**
+ * Syncs the Published folder. Drafts (the Drafts folder, or `draft: true` in a post's metadata) are
+ * only synced for the sign-on-protected preview build (`includeDrafts`, or `VITEPAPER_PREVIEW=true`),
+ * so no draft page, slug or link ever reaches the public site.
+ */
+export async function syncOutline(
+  options: { includeDrafts?: boolean } = { includeDrafts: process.env.VITEPAPER_PREVIEW === 'true' }
+) {
   console.log(
     `\n[VitePaper Sync] Connecting to ${config.outline.url} (Collection: "${config.outline.collection}")...`
   )
@@ -49,12 +56,11 @@ export async function syncOutline(options: { useDrafts?: boolean } = {}) {
     ? collectPostNodes(draftsNode.children || []).map((n) => ({ ...n, isDraft: true }))
     : []
 
-  const allCandidates = options.useDrafts
-    ? draftCandidates
-    : [...publishedCandidates, ...draftCandidates]
+  const allCandidates = options.includeDrafts ? [...publishedCandidates, ...draftCandidates] : publishedCandidates
 
   console.log(
-    `[VitePaper Sync] Found ${publishedCandidates.length} published document(s) and ${draftCandidates.length} draft(s).`
+    `[VitePaper Sync] Found ${publishedCandidates.length} published document(s) and ${draftCandidates.length} draft(s)` +
+      (options.includeDrafts ? ' (preview: including drafts).' : ' (drafts skipped).')
   )
 
   const posts: SyncedPost[] = []
@@ -68,16 +74,18 @@ export async function syncOutline(options: { useDrafts?: boolean } = {}) {
       continue
     }
 
+    const parseOptions = { isDraft: item.isDraft, defaultAuthor: config.site.author }
+    // Checked before downloading, so a draft's attachments never reach the public build either
+    if (!options.includeDrafts && parseDocumentFrontmatter(rawText, doc, item.inheritedTags, parseOptions).frontmatter.draft) {
+      console.log(`  - Skipping draft (draft: true in metadata): "${doc.title}"`)
+      continue
+    }
+
     console.log(`  * Processing${item.isDraft ? ' [DRAFT]' : ''}: "${doc.title}"`)
     const textWithAttachments = await rewriteAttachments(rawText, (id) =>
       downloadAttachment(client, ATTACHMENTS_DIR, id)
     )
-    posts.push(
-      parseDocumentFrontmatter(textWithAttachments, doc, item.inheritedTags, {
-        isDraft: item.isDraft,
-        defaultAuthor: config.site.author,
-      })
-    )
+    posts.push(parseDocumentFrontmatter(textWithAttachments, doc, item.inheritedTags, parseOptions))
   }
 
   // Sort newest first by date
@@ -120,8 +128,8 @@ async function writePosts(posts: SyncedPost[]) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const useDrafts = process.argv.includes('--drafts')
-  syncOutline({ useDrafts }).catch((err) => {
+  const includeDrafts = process.argv.includes('--drafts') || process.env.VITEPAPER_PREVIEW === 'true'
+  syncOutline({ includeDrafts }).catch((err) => {
     console.error('[VitePaper Sync Error]', err.message || err)
     process.exit(1)
   })

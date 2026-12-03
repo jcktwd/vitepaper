@@ -6,6 +6,7 @@
  * to `content/` so every relative import in the config still resolves. The fixture documents run
  * through the real sync code (frontmatter, cross-links, prev/next, escaping) before the build, so
  * this covers Outline export -> sync -> VitePress build -> rendered HTML without an Outline server.
+ * It is the production build, so it must contain no draft (tests/site/built-site.test.ts checks).
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -31,9 +32,12 @@ async function main() {
     filter: (src) => !EXCLUDED.some((excluded) => src === excluded || src.startsWith(excluded + path.sep)),
   })
 
-  const posts = fixtureDocs.map(({ doc, inheritedTags, isDraft }) =>
-    parseDocumentFrontmatter(doc.text, doc, inheritedTags, { isDraft, defaultAuthor: 'Fixture Author' })
-  )
+  // Built like production: drafts are dropped, by the same rule as scripts/sync.ts
+  const posts = fixtureDocs
+    .map(({ doc, inheritedTags, isDraft }) =>
+      parseDocumentFrontmatter(doc.text, doc, inheritedTags, { isDraft, defaultAuthor: 'Fixture Author' })
+    )
+    .filter((post) => !post.frontmatter.draft)
   posts.sort((a, b) => new Date(b.frontmatter.date).getTime() - new Date(a.frontmatter.date).getTime())
   resolveCrossDocumentLinksAndBacklinks(posts)
   assignPrevNext(posts)

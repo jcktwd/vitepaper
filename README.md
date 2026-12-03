@@ -11,7 +11,7 @@ The visual design, color palettes (Warm Parchment Light & Slate/Orange Dark), ty
 ## Features
 
 * **Outline Wiki Publishing Pipeline (`scripts/sync.ts`)**:
-  * Syncs articles placed inside your configured **Published** parent document (or **Drafts** parent document when running `pnpm sync:drafts`).
+  * Syncs articles placed inside your configured **Published** parent document. Drafts are only synced for the separate preview build (`pnpm sync:drafts` or `VITEPAPER_PREVIEW=true`), never for the public site.
   * Automatically downloads private `/api/attachments.redirect?id=...` images and file attachments using your `OUTLINE_API_KEY` and caches them locally in `content/public/attachments/`.
   * Recursively syncs nested subfolders and applies subfolder titles as automatic `#tags`.
   * Normalizes Outline ProseMirror Markdown quirks (bold inline code, named Outline icons, `:::warning` / `:::tip` / `:::info` / `:::danger` callouts, and `mermaid` diagrams).
@@ -34,9 +34,10 @@ The visual design, color palettes (Warm Parchment Light & Slate/Orange Dark), ty
   * Links between published Outline documents (`/doc/...`, full Outline URLs, or `@` document mentions) are automatically rewritten to `/posts/<slug>` links.
   * Links pointing to *private/unpublished* Outline notes are gracefully unwrapped to plain text so public readers never hit a broken link or login wall.
   * Automatically computes bidirectional **Referenced In** backlinks displayed at the bottom of referenced articles.
-* **Live Unlisted Draft Previews (`/drafts`)**:
-  * Articles placed inside your Outline **Drafts** folder (or marked with `draft: true` in YAML) are synced as unlisted pages (`noindex, nofollow`), excluded from all public feeds, tags, RSS, sitemap, and `Ctrl+K` search.
-  * Preview drafts live at `/drafts` with a **Draft Preview** banner before moving them into **Published**.
+* **Draft Previews on a Separate, Private Build (`/drafts`)**:
+  * The public build contains only **Published** posts. Articles in your Outline **Drafts** folder, or marked with `draft: true` in YAML, are left out of it entirely: no page, link, slug, feed entry, sitemap entry or search entry.
+  * A second instance started with `VITEPAPER_PREVIEW=true` builds Published plus Drafts. There, drafts are unlisted pages (`noindex, nofollow`) with a **Draft Preview** banner, listed at `/drafts`. Put that instance behind your single sign-on (see [Draft Preview Instance](#4-draft-preview-instance-behind-single-sign-on)).
+  * `pnpm test:site` fails if a draft slug shows up anywhere in the production build.
 * **Tabbed Code Blocks (`tab` & `tab-group`)**:
   * Add `[tab: <Tab Title>]` (or a `---` YAML frontmatter header) at the top of consecutive code blocks in Outline to automatically combine them into a VitePress tabbed code group (`::: code-group`).
   * Optionally specify an explicit `tab-group: <name>` (e.g. `[tab-group: request, tab: Request Headers]` or inside `---`) when placing multiple distinct tab groups back-to-back.
@@ -65,7 +66,7 @@ In your Outline workspace, create a Collection (e.g. `Blog` or `VitePaper`) with
  │    ├── 📁 Homelab       <-- Subfolder name automatically becomes the `#homelab` tag
  │    │    └── 📄 My Post
  │    └── 📄 Another Post
- └── 📄 Drafts             <-- Synced locally when running `pnpm sync:drafts`
+ └── 📄 Drafts             <-- Only in the preview build (`pnpm sync:drafts` / `VITEPAPER_PREVIEW=true`)
 ```
 
 ---
@@ -89,10 +90,10 @@ cp .env.example .env
 # Install dependencies
 pnpm install
 
-# Sync from your Outline 'Published' folder
+# Sync from your Outline 'Published' folder (what the public site gets)
 pnpm sync
 
-# Or sync from your Outline 'Drafts' folder for local previewing
+# Or sync 'Published' and 'Drafts' together, to preview drafts at /drafts
 pnpm sync:drafts
 
 # Start the VitePress dev server (http://localhost:5173)
@@ -106,6 +107,7 @@ pnpm typecheck   # vue-tsc over the config, theme, scripts and tests
 pnpm lint        # ESLint (typescript-eslint + eslint-plugin-vue)
 pnpm test        # Vitest unit tests in tests/
 pnpm check       # all three, as run by CI (.github/workflows/ci.yml)
+pnpm test:site   # builds a fixture site and checks its HTML, including that no draft leaks into it
 ```
 
 ### Project Layout
@@ -165,3 +167,49 @@ In your Outline workspace (**Settings → Webhooks → New webhook**):
 * **URL**: `https://<your-blog-domain>/api/webhook/outline` *(or `http://vitepaper-blog:3000/api/webhook/outline` if on the same internal Docker network)*
 * **Events**: Select `documents.publish`, `documents.unpublish`, `documents.update`, `documents.move`, `documents.archive`, and `documents.delete`.
 * Copy the generated **Signing Secret** into `OUTLINE_WEBHOOK_SECRET` in your `.env`.
+
+### 4. Draft Preview Instance (Behind Single Sign-On)
+The public container above never syncs drafts. To preview them, run a second container from the same image with `VITEPAPER_PREVIEW=true`, and only expose it through your identity-aware proxy (Pomerium, with Zitadel or any other identity provider).
+
+Add it to the same `docker-compose.yml`. Give it its own data folders: both instances prune posts they did not sync, so sharing `posts` would make them delete each other's files. Publish no ports; Pomerium reaches it over the Docker network.
+
+```yaml
+  vitepaper-preview:
+    image: ghcr.io/jcktwd/vitepaper:latest
+    container_name: vitepaper-preview
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      VITEPAPER_PREVIEW: "true"
+      # Each Outline webhook has its own signing secret (see below)
+      OUTLINE_WEBHOOK_SECRET: ${OUTLINE_PREVIEW_WEBHOOK_SECRET}
+    volumes:
+      - ./vitepaper.local.ts:/app/vitepaper.local.ts:ro
+      - ./data-preview/posts:/app/content/posts
+      - ./data-preview/attachments:/app/content/public/attachments
+```
+
+Then add a Pomerium route for it, allowing only your own account (replace the host and email):
+
+```yaml
+routes:
+  - from: https://drafts.blog.example.com
+    to: http://vitepaper-preview:3000
+    policy:
+      - allow:
+          or:
+            - email:
+                is: you@example.com
+```
+
+Add a second Outline webhook with the same events, pointing at `http://vitepaper-preview:3000/api/webhook/outline` over the internal Docker network, and put its signing secret in `OUTLINE_PREVIEW_WEBHOOK_SECRET`. If Outline can't reach that network, add a route for the webhook path only, above the route above. The server still rejects any request without a valid `Outline-Signature`:
+
+```yaml
+  - from: https://drafts.blog.example.com
+    to: http://vitepaper-preview:3000
+    path: /api/webhook/outline
+    allow_public_unauthenticated_access: true
+```
+
+**Moving an existing install over:** the public instance removes draft posts on its next sync, but attachments it downloaded for drafts earlier stay in `data/attachments` and are still copied into the public build. Empty that folder once and restart the container; it downloads the attachments of published posts again.
